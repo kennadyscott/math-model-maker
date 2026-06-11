@@ -467,6 +467,66 @@ function renderArray(s) {
   return wrapSvg(parts, Math.max(W, 240), H);
 }
 
+/* ---------- model: coordinate grid ---------- */
+
+function parsePoints(text) {
+  const out = [];
+  const re = /\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/g;
+  let m;
+  while ((m = re.exec(String(text)))) out.push({ x: Number(m[1]), y: Number(m[2]) });
+  return out;
+}
+
+function renderCoordGrid(s) {
+  const max = Math.round(Number(s.max));
+  if (!(max >= 1 && max <= 20)) return emptyMessage("Grid size must be 1–20.");
+  const four = s.quadrants === "four";
+  const lo = four ? -max : 0;
+  const span = max - lo;
+  const PLOT = 560, M = 60;
+  const cell = PLOT / span;
+  const x0 = M, y0 = M;
+  const X = v => x0 + (v - lo) * cell;
+  const Y = v => y0 + (max - v) * cell;
+
+  let parts = `<defs><marker id="gax" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2b3440"/></marker></defs>`;
+
+  for (let i = 0; i <= span; i++) {
+    const v = lo + i;
+    parts += `<line x1="${fmt(X(v))}" y1="${y0}" x2="${fmt(X(v))}" y2="${y0 + PLOT}" stroke="#c9d4e3" stroke-width="1.5"/>`;
+    parts += `<line x1="${x0}" y1="${fmt(Y(v))}" x2="${x0 + PLOT}" y2="${fmt(Y(v))}" stroke="#c9d4e3" stroke-width="1.5"/>`;
+  }
+
+  const axY = four ? Y(0) : y0 + PLOT;
+  const axX = four ? X(0) : x0;
+  parts += `<line x1="${x0 - 20}" y1="${fmt(axY)}" x2="${x0 + PLOT + 20}" y2="${fmt(axY)}" stroke="#2b3440" stroke-width="3" ${four ? 'marker-start="url(#gax)"' : ""} marker-end="url(#gax)"/>`;
+  parts += `<line x1="${fmt(axX)}" y1="${y0 + PLOT + 20}" x2="${fmt(axX)}" y2="${y0 - 20}" stroke="#2b3440" stroke-width="3" ${four ? 'marker-start="url(#gax)"' : ""} marker-end="url(#gax)"/>`;
+  parts += svgText(x0 + PLOT + 34, axY + 6, "x", 19, { weight: 700 });
+  parts += svgText(axX, y0 - 30, "y", 19, { weight: 700 });
+
+  const every = Math.max(1, Math.round(Number(s.labelEvery)) || 1);
+  for (let v = lo; v <= max; v += every) {
+    if (v === 0) continue;
+    parts += svgText(X(v), axY + 24, fmt(v), 14.5, { weight: 500 });
+    parts += svgText(axX - 10, Y(v) + 5, fmt(v), 14.5, { weight: 500, anchor: "end" });
+  }
+  parts += svgText(axX - 10, axY + 24, "0", 14.5, { weight: 500, anchor: "end" });
+
+  const pts = parsePoints(s.points).filter(p => p.x >= lo && p.x <= max && p.y >= lo && p.y <= max);
+  if (s.connect && pts.length > 1) {
+    const d = pts.map(p => `${fmt(X(p.x))},${fmt(Y(p.y))}`).join(" ");
+    parts += `<polyline points="${d}" fill="none" stroke="${s.color}" stroke-width="3"/>`;
+  }
+  for (const p of pts) {
+    parts += `<circle cx="${fmt(X(p.x))}" cy="${fmt(Y(p.y))}" r="7" fill="${s.color}" stroke="#ffffff" stroke-width="2"/>`;
+    if (s.showCoords) {
+      parts += svgText(X(p.x) + 11, Y(p.y) - 9, `(${fmt(p.x)}, ${fmt(p.y)})`, 15, { anchor: "start", fill: s.color });
+    }
+  }
+
+  return wrapSvg(parts, x0 + PLOT + M, y0 + PLOT + M);
+}
+
 /* ---------- model: clock ---------- */
 
 function renderClock(s) {
@@ -565,6 +625,18 @@ const MODELS = {
       { key: "mode", label: "Style", type: "select", value: "dots", options: [["dots", "Dots"], ["grid", "Area model (grid)"]] },
       { key: "color", label: "Color", type: "color", value: "#9b6bc3" },
       { key: "showEquation", label: "Show multiplication sentence", type: "checkbox", value: true }
+    ]
+  },
+  coordGrid: {
+    name: "Coordinate Grid", icon: "📍", render: renderCoordGrid,
+    controls: [
+      { key: "quadrants", label: "Quadrants", type: "select", value: "first", options: [["first", "First quadrant only"], ["four", "All four quadrants"]] },
+      { key: "max", label: "Grid size (max value)", type: "range", value: 10, min: 1, max: 20 },
+      { key: "labelEvery", label: "Label every", type: "range", value: 1, min: 1, max: 5 },
+      { key: "points", label: "Plot points", type: "text", value: "(2, 3), (7, 5)", hint: 'Coordinate pairs like "(2, 3), (7, 5)". Leave blank for an empty grid.' },
+      { key: "showCoords", label: "Label points with coordinates", type: "checkbox", value: true },
+      { key: "connect", label: "Connect points in order", type: "checkbox", value: false },
+      { key: "color", label: "Point color", type: "color", value: "#d8553a" }
     ]
   },
   clock: {
