@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Math Model Maker</title>
+<style>
+  :root {
+    --bg: #f2f5fa;
+    --panel: #ffffff;
+    --ink: #2b3440;
+    --muted: #6b7785;
+    --accent: #4a7de0;
+    --accent-soft: #e6eefc;
+    --border: #dfe5ee;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  header {
+    padding: 18px 28px 14px;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .app {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 18px;
+    padding: 0 28px 28px;
+    align-items: start;
+  }
+  aside {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    position: sticky;
+    top: 14px;
+  }
+  .model-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .model-btn {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 14.5px;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+  }
+  .model-btn:hover { background: #f3f6fb; }
+  .model-btn.active {
+    background: var(--accent-soft);
+    border-color: #c9dafa;
+    font-weight: 600;
+    color: #2b54a8;
+  }
+  .model-btn .icon { font-size: 18px; }
+  .controls h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); margin: 4px 0 10px; padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .ctrl { margin-bottom: 12px; }
+  .ctrl label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .ctrl .hint { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .ctrl input[type="number"], .ctrl input[type="text"], .ctrl select {
+    width: 100%;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .ctrl input[type="range"] { width: 100%; }
+  .ctrl.checkbox { display: flex; align-items: center; gap: 8px; }
+  .ctrl.checkbox label { margin: 0; font-weight: 500; }
+  .ctrl input[type="color"] {
+    width: 100%; height: 32px; border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px; background: #fff;
+  }
+  .range-row { display: flex; align-items: center; gap: 8px; }
+  .range-row output { font-size: 13px; font-weight: 600; min-width: 26px; text-align: right; }
+  main { min-width: 0; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .toolbar button {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+  .toolbar button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .toolbar button.primary:hover { background: #3a6bcb; color: #fff; }
+  .paper {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 26px;
+    min-height: 360px;
+    display: flex;
+    justify-content: center;
+  }
+  .paper svg { max-width: 100%; height: auto; }
+  @media print {
+    header, aside, .toolbar { display: none !important; }
+    body { background: #fff; }
+    .app { display: block; padding: 0; }
+    .paper { border: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧮 Math Model Maker</h1>
+  <p>Generate printable elementary math models — pick a model, tweak it, download or print.</p>
+</header>
+
+<div class="app">
+  <aside>
+    <div class="model-list" id="modelList"></div>
+    <div class="controls">
+      <h2 id="controlsTitle">Options</h2>
+      <div id="controls"></div>
+    </div>
+  </aside>
+  <main>
+    <div class="toolbar">
+      <button class="primary" id="btnPng">⬇ Download PNG</button>
+      <button id="btnSvg">⬇ Download SVG</button>
+      <button id="btnPrint">🖨 Print</button>
+    </div>
+    <div class="paper" id="paper"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- helpers ---------- */
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function fmt(v) {
+  return String(Math.round(v * 1e6) / 1e6);
+}
+
+function polar(cx, cy, r, deg) {
+  const a = (deg - 90) * Math.PI / 180;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+}
+
+function slicePath(cx, cy, r, a0, a1) {
+  const [x0, y0] = polar(cx, cy, r, a0);
+  const [x1, y1] = polar(cx, cy, r, a1);
+  const large = (a1 - a0) > 180 ? 1 : 0;
+  return `M ${fmt(cx)} ${fmt(cy)} L ${fmt(x0)} ${fmt(y0)} A ${fmt(r)} ${fmt(r)} 0 ${large} 1 ${fmt(x1)} ${fmt(y1)} Z`;
+}
+
+function svgText(x, y, str, size, opts = {}) {
+  const anchor = opts.anchor || "middle";
+  const weight = opts.weight || 600;
+  const fill = opts.fill || "#2b3440";
+  return `<text x="${fmt(x)}" y="${fmt(y)}" font-family='${FONT}' font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${esc(str)}</text>`;
+}
+
+function wrapSvg(inner, w, h) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${inner}</svg>`;
+}
+
+function parseFractions(text) {
+  const out = [];
+  for (const part of String(text).split(",")) {
+    const m = part.trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (m) {
+      const num = parseInt(m[1], 10), den = parseInt(m[2], 10);
+      if (den >= 1 && den <= 36 && num >= 0 && num <= den * 6) out.push({ num, den, label: `${num}/${den}` });
+    }
+  }
+  return out;
+}
+
+function emptyMessage(msg) {
+  return wrapSvg(svgText(330, 90, msg, 17, { fill: "#8a93a0", weight: 500 }), 660, 160);
+}
+
+/* ---------- model: fraction circles ---------- */
+
+function renderFractionCircles(s) {
+  const fractions = parseFractions(s.fractions);
+  if (!fractions.length) return emptyMessage('Enter fractions like "3/4" or "1/2, 2/3" in the panel.');
+
+  const R = 70, CELL = 175, ROWY = 205, MAXW = 880;
+  let x = 20, y = 20, maxX = 0;
+  let parts = "";
+
+  for (const f of fractions) {
+    const circles = Math.max(1, Math.ceil(f.num / f.den) || 1);
+    const groupW = circles * CELL;
+    if (x > 20 && x + groupW > MAXW) { x = 20; y += ROWY; }
+    const groupX = x;
+    let remaining = f.num;
+    for (let c = 0; c < circles; c++) {
+      const cx = x + CELL / 2, cy = y + R + 10;
+      const shadeHere = Math.min(remaining, f.den);
+      remaining -= shadeHere;
+      if (f.den === 1) {
+        parts += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${shadeHere >= 1 ? s.color : "#ffffff"}" stroke="#2b3440" stroke-width="2.5"/>`;
+      } else {
+        for (let i = 0; i < f.den; i++) {
+          const a0 = i * 360 / f.den, a1 = (i + 1) * 360 / f.den;
+          const fill = i < shadeHere ? s.color : "#ffffff";
+          parts += `<path d="${slicePath(cx, cy, R, a0, a1)}" fill="${fill}" stroke="#2b3440" stroke-width="2.5" stroke-linejoin="round"/>`;
+        }
+      }
+      x += CELL;
+    }
+    if (s.showLabels) {
+      let label = f.label;
+      if (s.showMixed && f.num > f.den) {
+        const whole = Math.floor(f.num / f.den), rem = f.num % f.den;
+        label += rem ? ` = ${whole} ${rem}/${f.den}` : ` = ${whole}`;
+      }
+      parts += svgText(groupX + groupW / 2, y + 2 * R + 48, label, 24);
+    }
+    x += 18;
+    maxX = Math.max(maxX, x);
+  }
+  return wrapSvg(parts, Math.min(MAXW + 20, Math.max(maxX + 10, 260)), y + ROWY);
+}
+
+/* ---------- model: fraction bars ---------- */
+
+function renderFractionBars(s) {
+  const fractions = parseFractions(s.fractions);
+  if (!fractions.length) return emptyMessage('Enter fractions like "1/2, 2/4, 4/8" to compare bars.');
+
+  const BARW = 620, BARH = 56, ROWY = 92, X0 = 130;
+  let parts = "";
+  fractions.forEach((f, idx) => {
+    const y = 24 + idx * ROWY;
+    const cellW = BARW / f.den;
+    const shaded = Math.min(f.num, f.den);
+    for (let i = 0; i < f.den; i++) {
+      const fill = i < shaded ? s.color : "#ffffff";
+      parts += `<rect x="${fmt(X0 + i * cellW)}" y="${y}" width="${fmt(cellW)}" height="${BARH}" fill="${fill}" stroke="#2b3440" stroke-width="2"/>`;
+    }
+    parts += `<rect x="${X0}" y="${y}" width="${BARW}" height="${BARH}" fill="none" stroke="#2b3440" stroke-width="3"/>`;
+    if (s.showLabels) parts += svgText(X0 - 22, y + BARH / 2 + 8, f.label, 24, { anchor: "end" });
+    if (s.cellLabels) {
+      for (let i = 0; i < f.den; i++) {
+        parts += svgText(X0 + (i + 0.5) * cellW, y + BARH / 2 + 6, `1/${f.den}`, Math.min(16, cellW * 0.42), { weight: 500, fill: "#444" });
+      }
+    }
+  });
+  return wrapSvg(parts, X0 + BARW + 30, 24 + fractions.length * ROWY);
+}
+
+/* ---------- model: number line ---------- */
+
+function renderNumberLine(s) {
+  const min = Number(s.min), max = Number(s.max), step = Number(s.step);
+  if (!(max > min) || !(step > 0)) return emptyMessage("Max must be greater than min, and interval must be positive.");
+  const intervals = (max - min) / step;
+  if (intervals > 60) return emptyMessage("Too many intervals — increase the interval size.");
+
+  const W = 920, X0 = 60, X1 = W - 60, Y = 150;
+  const xOf = v => X0 + (v - min) / (max - min) * (X1 - X0);
+  let parts = `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2b3440"/></marker><marker id="jarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d8553a"/></marker></defs>`;
+
+  parts += `<line x1="${X0 - 28}" y1="${Y}" x2="${X1 + 28}" y2="${Y}" stroke="#2b3440" stroke-width="3" marker-start="url(#arr)" marker-end="url(#arr)"/>`;
+
+  const sub = Math.max(1, Math.round(Number(s.subdivisions) || 1));
+  const nMajor = Math.round(intervals);
+  for (let i = 0; i <= nMajor; i++) {
+    const v = min + i * step;
+    const x = xOf(v);
+    parts += `<line x1="${fmt(x)}" y1="${Y - 13}" x2="${fmt(x)}" y2="${Y + 13}" stroke="#2b3440" stroke-width="3"/>`;
+    parts += svgText(x, Y + 40, fmt(v), 19);
+    if (sub > 1 && i < nMajor) {
+      for (let j = 1; j < sub; j++) {
+        const mv = v + j * step / sub;
+        const mx = xOf(mv);
+        parts += `<line x1="${fmt(mx)}" y1="${Y - 8}" x2="${fmt(mx)}" y2="${Y + 8}" stroke="#2b3440" stroke-width="2"/>`;
+        if (s.fractionLabels && step === 1 && Number.isInteger(min)) {
+          const intPart = Math.floor(mv);
+          const lbl = intPart === 0 ? `${j}/${sub}` : `${intPart} ${j}/${sub}`;
+          parts += svgText(mx, Y + 34, lbl, 12.5, { weight: 500, fill: "#555" });
+        }
+      }
+    }
+  }
+
+  // marked points
+  for (const part of String(s.points || "").split(",")) {
+    const t = part.trim();
+    if (!t) continue;
+    const v = Number(t);
+    if (Number.isFinite(v) && v >= min && v <= max) {
+      parts += `<circle cx="${fmt(xOf(v))}" cy="${Y}" r="7.5" fill="#d8553a" stroke="#fff" stroke-width="2"/>`;
+    }
+  }
+
+  // jump arcs
+  const js = String(s.jumpStart).trim();
+  const jSize = Number(s.jumpSize), jCount = Math.round(Number(s.jumpCount));
+  if (js !== "" && Number.isFinite(Number(js)) && jSize !== 0 && jCount > 0) {
+    let a = Number(js);
+    for (let i = 0; i < jCount; i++) {
+      const b = a + jSize;
+      if (a < min || a > max || b < min || b > max) break;
+      const x1 = xOf(a), x2 = xOf(b), mid = (x1 + x2) / 2;
+      const lift = Math.min(70, Math.abs(x2 - x1) * 0.9 + 18);
+      parts += `<path d="M ${fmt(x1)} ${Y - 14} Q ${fmt(mid)} ${fmt(Y - 14 - lift)} ${fmt(x2)} ${Y - 14}" fill="none" stroke="#d8553a" stroke-width="3" marker-end="url(#jarr)"/>`;
+      parts += svgText(mid, Y - 22 - lift / 2 - 8, (jSize > 0 ? "+" : "") + fmt(jSize), 16, { fill: "#d8553a" });
+      a = b;
+    }
+  }
+
+  return wrapSvg(parts, W, 215);
+}
+
+/* ---------- model: base ten blocks ---------- */
+
+function renderBaseTen(s) {
+  let n = Math.round(Number(s.number));
+  if (!Number.isFinite(n) || n < 1 || n > 9999) return emptyMessage("Enter a whole number from 1 to 9999.");
+
+  const u = 12, MAXW = 900, X0 = 150;
+  const gridStroke = 'stroke="rgba(0,0,0,0.3)" stroke-width="1"';
+
+  function flat(x, y, fill) {
+    let g = `<rect x="${x}" y="${y}" width="${10 * u}" height="${10 * u}" fill="${fill}" stroke="#2b3440" stroke-width="1.6"/>`;
+    for (let i = 1; i < 10; i++) {
+      g += `<line x1="${x}" y1="${y + i * u}" x2="${x + 10 * u}" y2="${y + i * u}" ${gridStroke}/>`;
+      g += `<line x1="${x + i * u}" y1="${y}" x2="${x + i * u}" y2="${y + 10 * u}" ${gridStroke}/>`;
+    }
+    return g;
+  }
+  function rod(x, y, fill) {
+    let g = `<rect x="${x}" y="${y}" width="${u}" height="${10 * u}" fill="${fill}" stroke="#2b3440" stroke-width="1.6"/>`;
+    for (let i = 1; i < 10; i++) g += `<line x1="${x}" y1="${y + i * u}" x2="${x + u}" y2="${y + i * u}" ${gridStroke}/>`;
+    return g;
+  }
+  function unit(x, y, fill) {
+    return `<rect x="${x}" y="${y}" width="${u}" height="${u}" fill="${fill}" stroke="#2b3440" stroke-width="1.6"/>`;
+  }
+  function cube(x, y, fill) {
+    const d = 26, S = 10 * u;
+    let g = `<polygon points="${x},${y + d} ${x + d},${y} ${x + S + d},${y} ${x + S},${y + d}" fill="${fill}" stroke="#2b3440" stroke-width="1.6" opacity="0.85"/>`;
+    g += `<polygon points="${x + S},${y + d} ${x + S + d},${y} ${x + S + d},${y + S} ${x + S},${y + S + d}" fill="${fill}" stroke="#2b3440" stroke-width="1.6" opacity="0.7"/>`;
+    g += flat(x, y + d, fill);
+    return g;
+  }
+
+  const digits = {
+    thousands: Math.floor(n / 1000),
+    hundreds: Math.floor(n / 100) % 10,
+    tens: Math.floor(n / 10) % 10,
+    ones: n % 10
+  };
+  const places = [
+    { key: "thousands", value: 1000, count: digits.thousands, w: 10 * u + 26 + 16, h: 10 * u + 26 + 12, color: "#9b6bc3", draw: cube },
+    { key: "hundreds", value: 100, count: digits.hundreds, w: 10 * u + 16, h: 10 * u + 12, color: "#e0635c", draw: flat },
+    { key: "tens", value: 10, count: digits.tens, w: u + 16, h: 10 * u + 12, color: "#58b368", draw: rod },
+    { key: "ones", value: 1, count: digits.ones, w: u + 14, h: u + 12, color: "#f2a33c", draw: unit }
+  ];
+  const leadIdx = places.findIndex(p => p.count > 0);
+
+  let parts = "", y = 26;
+  places.forEach((p, idx) => {
+    if (idx < leadIdx) return;
+    const word = p.count === 1 ? p.key.slice(0, -1) : p.key;
+    parts += svgText(X0 - 24, y + 22, `${p.count} ${word}`, 19, { anchor: "end" });
+    let x = X0, rowH = p.h;
+    for (let i = 0; i < p.count; i++) {
+      if (x + p.w > MAXW) { x = X0; y += rowH; }
+      parts += p.draw(x, y, p.color);
+      x += p.w;
+    }
+    y += rowH + 24;
+  });
+
+  if (s.showEquation) {
+    const terms = places.filter(p => p.count > 0).map(p => fmt(p.count * p.value));
+    parts += svgText(X0 - 24 + (MAXW - X0 + 24) / 2, y + 14,
+      (terms.length > 1 ? terms.join(" + ") + " = " : "") + fmt(n), 24);
+    y += 44;
+  }
+  return wrapSvg(parts, MAXW + 20, y + 10);
+}
+
+/* ---------- model: ten frames ---------- */
+
+function renderTenFrames(s) {
+  const n = Math.round(Number(s.count));
+  if (!Number.isFinite(n) || n < 0 || n > 20) return emptyMessage("Enter a number from 0 to 20.");
+  const CELL = 66, FW = 5 * CELL, FH = 2 * CELL, GAP = 44;
+  const frames = n > 10 || s.alwaysTwo ? 2 : 1;
+  let parts = "";
+  for (let f = 0; f < frames; f++) {
+    const ox = 24 + f * (FW + GAP), oy = 24;
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) {
+      parts += `<rect x="${ox + c * CELL}" y="${oy + r * CELL}" width="${CELL}" height="${CELL}" fill="#ffffff" stroke="#2b3440" stroke-width="2"/>`;
+    }
+    parts += `<rect x="${ox}" y="${oy}" width="${FW}" height="${FH}" fill="none" stroke="#2b3440" stroke-width="3.5"/>`;
+    const inFrame = Math.max(0, Math.min(10, n - f * 10));
+    const color = f === 0 ? s.color1 : s.color2;
+    for (let i = 0; i < inFrame; i++) {
+      const r = Math.floor(i / 5), c = i % 5;
+      parts += `<circle cx="${ox + c * CELL + CELL / 2}" cy="${oy + r * CELL + CELL / 2}" r="${CELL * 0.36}" fill="${color}" stroke="#2b3440" stroke-width="2"/>`;
+    }
+  }
+  const W = 24 + frames * FW + (frames - 1) * GAP + 24;
+  let H = 24 + FH + 20;
+  if (s.showNumber) {
+    parts += svgText(W / 2, H + 30, fmt(n), 34);
+    H += 52;
+  }
+  return wrapSvg(parts, W, H);
+}
+
+/* ---------- model: arrays ---------- */
+
+function renderArray(s) {
+  const rows = Math.round(Number(s.rows)), cols = Math.round(Number(s.cols));
+  if (!(rows >= 1 && rows <= 15 && cols >= 1 && cols <= 15)) return emptyMessage("Rows and columns must each be 1–15.");
+  const CELL = 46;
+  let parts = "";
+  const ox = 24, oy = 24;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = ox + c * CELL, y = oy + r * CELL;
+    if (s.mode === "grid") {
+      parts += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="${s.color}" fill-opacity="0.35" stroke="#2b3440" stroke-width="2"/>`;
+    } else {
+      parts += `<circle cx="${x + CELL / 2}" cy="${y + CELL / 2}" r="${CELL * 0.34}" fill="${s.color}" stroke="#2b3440" stroke-width="2"/>`;
+    }
+  }
+  if (s.mode === "grid") {
+    parts += `<rect x="${ox}" y="${oy}" width="${cols * CELL}" height="${rows * CELL}" fill="none" stroke="#2b3440" stroke-width="3"/>`;
+  }
+  const W = ox * 2 + cols * CELL;
+  let H = oy + rows * CELL + 20;
+  if (s.showEquation) {
+    parts += svgText(W / 2, H + 26, `${rows} × ${cols} = ${rows * cols}`, 28);
+    H += 50;
+  }
+  return wrapSvg(parts, Math.max(W, 240), H);
+}
+
+/* ---------- model: clock ---------- */
+
+function renderClock(s) {
+  const h = Math.round(Number(s.hour)), m = Math.round(Number(s.minute));
+  if (!(h >= 1 && h <= 12 && m >= 0 && m <= 59)) return emptyMessage("Hour must be 1–12 and minutes 0–59.");
+  const CX = 190, CY = 190, R = 160;
+  let parts = `<circle cx="${CX}" cy="${CY}" r="${R}" fill="#ffffff" stroke="#2b3440" stroke-width="5"/>`;
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    const [x1, y1] = polar(CX, CY, R - (major ? 16 : 8), i * 6);
+    const [x2, y2] = polar(CX, CY, R - 3, i * 6);
+    parts += `<line x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="#2b3440" stroke-width="${major ? 3.5 : 1.5}"/>`;
+  }
+  for (let i = 1; i <= 12; i++) {
+    const [x, y] = polar(CX, CY, R - 36, i * 30);
+    parts += svgText(x, y + 8, String(i), 25, { weight: 700 });
+  }
+  if (s.minuteNumbers) {
+    for (let i = 1; i <= 12; i++) {
+      const [x, y] = polar(CX, CY, R + 20, i * 30);
+      parts += svgText(x, y + 5, String((i * 5) % 60), 13, { fill: "#d8553a", weight: 600 });
+    }
+  }
+  const hourAng = (h % 12) * 30 + m * 0.5;
+  const minAng = m * 6;
+  const [hx, hy] = polar(CX, CY, R * 0.5, hourAng);
+  const [mx, my] = polar(CX, CY, R * 0.74, minAng);
+  parts += `<line x1="${CX}" y1="${CY}" x2="${fmt(hx)}" y2="${fmt(hy)}" stroke="#2b3440" stroke-width="9" stroke-linecap="round"/>`;
+  parts += `<line x1="${CX}" y1="${CY}" x2="${fmt(mx)}" y2="${fmt(my)}" stroke="#d8553a" stroke-width="6" stroke-linecap="round"/>`;
+  parts += `<circle cx="${CX}" cy="${CY}" r="8" fill="#2b3440"/>`;
+  let H = 392;
+  if (s.showDigital) {
+    parts += svgText(CX, H + 22, `${h}:${String(m).padStart(2, "0")}`, 34);
+    H += 50;
+  }
+  return wrapSvg(parts, 380, H + 8);
+}
+
+/* ---------- model registry ---------- */
+
+const MODELS = {
+  fractionCircles: {
+    name: "Fraction Circles", icon: "🥧", render: renderFractionCircles,
+    controls: [
+      { key: "fractions", label: "Fractions", type: "text", value: "3/4", hint: 'Comma-separated, e.g. "1/2, 2/3". Improper fractions like 7/4 draw extra circles.' },
+      { key: "color", label: "Shade color", type: "color", value: "#4a90d9" },
+      { key: "showLabels", label: "Show fraction labels", type: "checkbox", value: true },
+      { key: "showMixed", label: "Show mixed number for improper fractions", type: "checkbox", value: true }
+    ]
+  },
+  fractionBars: {
+    name: "Fraction Bars", icon: "🍫", render: renderFractionBars,
+    controls: [
+      { key: "fractions", label: "Fractions", type: "text", value: "1/2, 2/4, 4/8", hint: "Bars share the same width — great for showing equivalent fractions." },
+      { key: "color", label: "Shade color", type: "color", value: "#58b368" },
+      { key: "showLabels", label: "Show fraction labels", type: "checkbox", value: true },
+      { key: "cellLabels", label: "Label each piece (unit fractions)", type: "checkbox", value: false }
+    ]
+  },
+  numberLine: {
+    name: "Number Line", icon: "📏", render: renderNumberLine,
+    controls: [
+      { key: "min", label: "Start", type: "number", value: 0 },
+      { key: "max", label: "End", type: "number", value: 10 },
+      { key: "step", label: "Interval", type: "number", value: 1, attrs: 'step="any" min="0"' },
+      { key: "subdivisions", label: "Minor ticks per interval", type: "range", value: 1, min: 1, max: 10 },
+      { key: "fractionLabels", label: "Label minor ticks as fractions", type: "checkbox", value: false },
+      { key: "points", label: "Mark points", type: "text", value: "", hint: 'Comma-separated values, e.g. "3, 7.5". Leave blank for none.' },
+      { key: "jumpStart", label: "Jumps: start at", type: "text", value: "", hint: "Leave blank for no jump arrows." },
+      { key: "jumpSize", label: "Jump size", type: "number", value: 2, attrs: 'step="any"' },
+      { key: "jumpCount", label: "Number of jumps", type: "range", value: 3, min: 1, max: 12 }
+    ]
+  },
+  baseTen: {
+    name: "Base Ten Blocks", icon: "🧱", render: renderBaseTen,
+    controls: [
+      { key: "number", label: "Number (1–9999)", type: "number", value: 347, attrs: 'min="1" max="9999"' },
+      { key: "showEquation", label: "Show expanded form", type: "checkbox", value: true }
+    ]
+  },
+  tenFrames: {
+    name: "Ten Frames", icon: "🔟", render: renderTenFrames,
+    controls: [
+      { key: "count", label: "Number (0–20)", type: "number", value: 7, attrs: 'min="0" max="20"' },
+      { key: "alwaysTwo", label: "Always show two frames", type: "checkbox", value: false },
+      { key: "color1", label: "Counter color (frame 1)", type: "color", value: "#e0635c" },
+      { key: "color2", label: "Counter color (frame 2)", type: "color", value: "#f2c037" },
+      { key: "showNumber", label: "Show the number", type: "checkbox", value: true }
+    ]
+  },
+  arrays: {
+    name: "Arrays", icon: "🔢", render: renderArray,
+    controls: [
+      { key: "rows", label: "Rows", type: "range", value: 4, min: 1, max: 15 },
+      { key: "cols", label: "Columns", type: "range", value: 6, min: 1, max: 15 },
+      { key: "mode", label: "Style", type: "select", value: "dots", options: [["dots", "Dots"], ["grid", "Area model (grid)"]] },
+      { key: "color", label: "Color", type: "color", value: "#9b6bc3" },
+      { key: "showEquation", label: "Show multiplication sentence", type: "checkbox", value: true }
+    ]
+  },
+  clock: {
+    name: "Analog Clock", icon: "🕒", render: renderClock,
+    controls: [
+      { key: "hour", label: "Hour", type: "range", value: 3, min: 1, max: 12 },
+      { key: "minute", label: "Minute", type: "range", value: 25, min: 0, max: 59 },
+      { key: "minuteNumbers", label: "Show minute numbers outside", type: "checkbox", value: false },
+      { key: "showDigital", label: "Show digital time", type: "checkbox", value: true }
+    ]
+  }
+};
+
+/* ---------- app shell ---------- */
+
+const state = {};
+for (const [key, model] of Object.entries(MODELS)) {
+  state[key] = {};
+  for (const c of model.controls) state[key][c.key] = c.value;
+}
+let current = "fractionCircles";
+
+const modelListEl = document.getElementById("modelList");
+const controlsEl = document.getElementById("controls");
+const controlsTitleEl = document.getElementById("controlsTitle");
+const paperEl = document.getElementById("paper");
+
+function buildModelList() {
+  modelListEl.innerHTML = "";
+  for (const [key, model] of Object.entries(MODELS)) {
+    const btn = document.createElement("button");
+    btn.className = "model-btn" + (key === current ? " active" : "");
+    btn.innerHTML = `<span class="icon">${model.icon}</span><span>${model.name}</span>`;
+    btn.addEventListener("click", () => { current = key; buildModelList(); buildControls(); draw(); });
+    modelListEl.appendChild(btn);
+  }
+}
+
+function buildControls() {
+  const model = MODELS[current];
+  controlsTitleEl.textContent = model.name + " options";
+  controlsEl.innerHTML = "";
+  for (const c of model.controls) {
+    const wrap = document.createElement("div");
+    wrap.className = "ctrl" + (c.type === "checkbox" ? " checkbox" : "");
+    const id = "ctl_" + c.key;
+    const val = state[current][c.key];
+    if (c.type === "checkbox") {
+      wrap.innerHTML = `<input type="checkbox" id="${id}" ${val ? "checked" : ""}><label for="${id}">${c.label}</label>`;
+      wrap.querySelector("input").addEventListener("input", e => { state[current][c.key] = e.target.checked; draw(); });
+    } else if (c.type === "range") {
+      wrap.innerHTML = `<label for="${id}">${c.label}</label><div class="range-row"><input type="range" id="${id}" min="${c.min}" max="${c.max}" value="${val}"><output>${val}</output></div>`;
+      const input = wrap.querySelector("input"), out = wrap.querySelector("output");
+      input.addEventListener("input", e => { state[current][c.key] = Number(e.target.value); out.textContent = e.target.value; draw(); });
+    } else if (c.type === "select") {
+      const opts = c.options.map(([v, t]) => `<option value="${v}" ${v === val ? "selected" : ""}>${t}</option>`).join("");
+      wrap.innerHTML = `<label for="${id}">${c.label}</label><select id="${id}">${opts}</select>`;
+      wrap.querySelector("select").addEventListener("input", e => { state[current][c.key] = e.target.value; draw(); });
+    } else {
+      const type = c.type === "color" ? "color" : c.type === "number" ? "number" : "text";
+      wrap.innerHTML = `<label for="${id}">${c.label}</label><input type="${type}" id="${id}" value="${esc(val)}" ${c.attrs || ""}>`;
+      wrap.querySelector("input").addEventListener("input", e => {
+        state[current][c.key] = c.type === "number" ? Number(e.target.value) : e.target.value;
+        draw();
+      });
+    }
+    if (c.hint) {
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = c.hint;
+      wrap.appendChild(hint);
+    }
+    controlsEl.appendChild(wrap);
+  }
+}
+
+function draw() {
+  try {
+    paperEl.innerHTML = MODELS[current].render(state[current]);
+  } catch (err) {
+    paperEl.innerHTML = emptyMessage("Something went wrong with those settings.");
+    console.error(err);
+  }
+}
+
+/* ---------- export ---------- */
+
+function currentSvg() { return paperEl.querySelector("svg"); }
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+document.getElementById("btnSvg").addEventListener("click", () => {
+  const svg = currentSvg();
+  if (!svg) return;
+  downloadBlob(new Blob([svg.outerHTML], { type: "image/svg+xml" }), current + ".svg");
+});
+
+document.getElementById("btnPng").addEventListener("click", () => {
+  const svg = currentSvg();
+  if (!svg) return;
+  const w = svg.viewBox.baseVal.width, h = svg.viewBox.baseVal.height;
+  const scale = 3;
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg.outerHTML], { type: "image/svg+xml" }));
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = w * scale; canvas.height = h * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => downloadBlob(blob, current + ".png"), "image/png");
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+});
+
+document.getElementById("btnPrint").addEventListener("click", () => window.print());
+
+buildModelList();
+buildControls();
+draw();
+</script>
+</body>
+</html>
